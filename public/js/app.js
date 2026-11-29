@@ -492,7 +492,10 @@
 
         const g = await res.json();
         const iconSrc = g.icon ? `/${g.icon.replace(/^\/+/, '')}` : '/favicon.svg';
-        const heroArtSrc = (g.screenshots && g.screenshots.length > 0) ? g.screenshots[0] : iconSrc;
+        const heroFallbackSrc = (g.screenshots && g.screenshots.length > 0) ? g.screenshots[0] : iconSrc;
+        const heroArtSrc = (g.titleId && g.titleId !== 'unknown')
+            ? `/api/banner/${encodeURIComponent(g.titleId)}`
+            : heroFallbackSrc;
         const galleryImages = (g.screenshots && g.screenshots.length > 0) ? g.screenshots : [iconSrc];
         const description = (state.lang === 'de' && g.descriptionDe) ? g.descriptionDe : g.descriptionEn;
         const ratingCount = g.ratingCount || 0;
@@ -575,7 +578,7 @@
 
             <section class="detail-hero-banner">
                 <div class="detail-hero-art" aria-hidden="true">
-                    <img src="${escapeHtml(heroArtSrc)}" alt="" onerror="this.src='/favicon.svg'">
+                    <img src="${escapeHtml(heroArtSrc)}" alt="" decoding="async" data-fallback="${escapeHtml(heroFallbackSrc)}" onerror="if(this.dataset.fallback && this.src !== this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}else{this.onerror=null;this.src='/favicon.svg';}">
                 </div>
                 <div class="detail-hero-content">
                     <span class="detail-platform-label">${escapeHtml(t('detail.platform'))}</span>

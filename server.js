@@ -266,35 +266,61 @@ function toBaseTitleId(titleId) {
     return cleanId.substring(0, 13) + '000';
 }
 
-async function cacheRemoteIcon(baseTitleId, iconUrl) {
-    if (!iconUrl || !/^https?:\/\//i.test(iconUrl)) return '';
+async function cacheRemoteImage(cacheKey, imageUrl) {
+    if (!cacheKey || !imageUrl || !/^https?:\/\//i.test(imageUrl)) return '';
     try {
         if (!fs.existsSync(CACHE_DIR)) fs.mkdirSync(CACHE_DIR, { recursive: true });
         for (const ext of ['jpg', 'png', 'webp']) {
-            const existingPath = path.join(CACHE_DIR, `${baseTitleId}.${ext}`);
+            const existingPath = path.join(CACHE_DIR, `${cacheKey}.${ext}`);
             if (fs.existsSync(existingPath) && fs.statSync(existingPath).size > 0) {
-                return `cache/${baseTitleId}.${ext}`;
+                return `cache/${cacheKey}.${ext}`;
             }
         }
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 8000);
-        const resp = await fetch(iconUrl, {
+        const resp = await fetch(imageUrl, {
             signal: controller.signal,
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
         });
         clearTimeout(timeoutId);
         if (!resp.ok) return '';
         const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (!ct.startsWith('image/')) return '';
         const ext = ct.includes('png') ? 'png' : (ct.includes('webp') ? 'webp' : 'jpg');
         const buf = Buffer.from(await resp.arrayBuffer());
         if (buf.length === 0) return '';
-        const target = path.join(CACHE_DIR, `${baseTitleId}.${ext}`);
+        const target = path.join(CACHE_DIR, `${cacheKey}.${ext}`);
         fs.writeFileSync(target, buf);
-        return `cache/${baseTitleId}.${ext}`;
+        return `cache/${cacheKey}.${ext}`;
     } catch {
         return '';
     }
 }
+
+async function cacheRemoteIcon(baseTitleId, iconUrl) {
+    return cacheRemoteImage(baseTitleId, iconUrl);
+}
+
+app.get('/api/banner/:titleId', async (req, res) => {
+    const baseTitleId = toBaseTitleId(req.params.titleId);
+    if (!baseTitleId || baseTitleId.length < 16) {
+        return res.status(404).end();
+    }
+    const cacheKey = `${baseTitleId}_banner`;
+    const cachedRel = await cacheRemoteImage(
+        cacheKey,
+        `https://api.nlib.cc/nx/${baseTitleId.toUpperCase()}/banner`
+    );
+    if (!cachedRel) {
+        return res.status(404).end();
+    }
+    const absPath = path.join(__dirname, 'public', cachedRel);
+    if (!fs.existsSync(absPath)) {
+        return res.status(404).end();
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.sendFile(absPath);
+});
 
 // Helper: Fetch rich metadata from TitleDB API and cache in SQLite & games_db.json
 async function fetchOnlineMetadata(baseTitleId, lang = 'en') {
