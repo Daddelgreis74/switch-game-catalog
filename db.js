@@ -201,6 +201,11 @@ function createCatalogDb({ sqlitePath, cacheDir, appDir }) {
             UNIQUE(kind, name)
         );
 
+        CREATE TABLE IF NOT EXISTS app_settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
         CREATE INDEX IF NOT EXISTS idx_game_files_base ON game_files(base_title_id);
         CREATE INDEX IF NOT EXISTS idx_comments_game ON comments(base_title_id);
         CREATE INDEX IF NOT EXISTS idx_comments_created ON comments(created_at DESC);
@@ -946,8 +951,39 @@ function createCatalogDb({ sqlitePath, cacheDir, appDir }) {
         return { deleted: true, id: uid };
     };
 
+    const getSetting = (key, fallback = null) => {
+        const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(String(key));
+        return row ? row.value : fallback;
+    };
+
+    const setSetting = (key, value) => {
+        db.prepare(`
+            INSERT INTO app_settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+        `).run(String(key), String(value));
+    };
+
+    const getGamesPerPage = () => {
+        const raw = Number(getSetting('games_per_page', '45'));
+        if (!Number.isFinite(raw)) return 45;
+        return Math.max(1, Math.min(100, Math.round(raw)));
+    };
+
+    const setGamesPerPage = (val) => {
+        const num = Number(val);
+        if (!Number.isInteger(num) || num < 1 || num > 100) {
+            throw new Error('Games per page must be between 1 and 100.');
+        }
+        setSetting('games_per_page', String(num));
+        return num;
+    };
+
     return {
         dbPath,
+        getSetting,
+        setSetting,
+        getGamesPerPage,
+        setGamesPerPage,
         syncFromGamesJson,
         queryCatalog,
         getGameDetails,

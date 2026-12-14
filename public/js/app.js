@@ -175,7 +175,6 @@
 
         const params = new URLSearchParams({
             p: String(state.catalog.p),
-            limit: '45',
             s: state.catalog.s,
             sb: state.catalog.sb,
             so: state.catalog.so,
@@ -1031,11 +1030,13 @@
         }
 
         const isAdmin = state.user.role === 'admin';
-        const [taxRes, usersRes] = await Promise.all([
+        const [taxRes, settingsRes, usersRes] = await Promise.all([
             fetch('/api/taxonomy'),
+            fetch('/api/admin/settings'),
             isAdmin ? fetch('/api/admin/users') : Promise.resolve(null)
         ]);
         const taxonomy = taxRes.ok ? await taxRes.json() : { categories: [], languages: [] };
+        const adminSettings = settingsRes.ok ? await settingsRes.json() : { gamesPerPage: 45 };
         const usersData = (usersRes && usersRes.ok) ? await usersRes.json() : { users: [] };
         const users = usersData.users || [];
 
@@ -1123,6 +1124,22 @@
             </h1>
 
             <section class="detail-section-card">
+                <h2 class="detail-section-title"><span class="material-symbols-outlined">grid_view</span> ${escapeHtml(t('settings.catalog_title'))}</h2>
+                <form id="admin-catalog-settings-form" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;">
+                    <div style="min-width:220px;flex:1;max-width:320px;">
+                        <label for="admin-games-per-page" style="display:block;font-size:0.85rem;margin-bottom:6px;color:var(--text-secondary);">${escapeHtml(t('settings.games_per_page_label'))}</label>
+                        <input type="number" class="form-input" id="admin-games-per-page" min="1" max="100" step="1" value="${Number(adminSettings.gamesPerPage) || 45}" required style="height:40px;">
+                    </div>
+                    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        ${[12, 24, 36, 45, 60].map(n => `<button type="button" class="btn-pill btn-secondary preset-limit-btn" data-limit="${n}" style="height:38px;padding:0 12px;font-size:0.82rem;">${n}</button>`).join('')}
+                    </div>
+                    <button type="submit" class="btn-pill btn-primary" style="height:40px;padding:0 20px;">${escapeHtml(t('settings.save_btn'))}</button>
+                </form>
+                <p class="muted-text" style="font-size:0.8rem;margin-top:8px;">${escapeHtml(t('settings.games_per_page_hint'))}</p>
+                <p id="admin-catalog-msg" style="font-size:0.85rem;margin-top:8px;"></p>
+            </section>
+
+            <section class="detail-section-card">
                 <h2 class="detail-section-title"><span class="material-symbols-outlined">category</span> ${escapeHtml(t('settings.taxonomy_title'))}</h2>
                 <p id="admin-tax-msg" style="font-size:0.85rem;margin-bottom:10px;"></p>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;">
@@ -1151,6 +1168,33 @@
         document.getElementById('settings-back-btn').addEventListener('click', (e) => {
             e.preventDefault();
             navigate(`/${state.lang}`);
+        });
+
+        const catalogMsg = document.getElementById('admin-catalog-msg');
+        const gppInput = document.getElementById('admin-games-per-page');
+        appMain.querySelectorAll('.preset-limit-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (gppInput) gppInput.value = btn.dataset.limit;
+            });
+        });
+        document.getElementById('admin-catalog-settings-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            catalogMsg.textContent = '';
+            const val = Number(gppInput?.value);
+            const r = await fetch('/api/admin/settings', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ gamesPerPage: val })
+            });
+            const d = await r.json();
+            if (!r.ok) {
+                catalogMsg.style.color = 'var(--danger)';
+                catalogMsg.textContent = d.error || 'Error';
+                return;
+            }
+            if (gppInput) gppInput.value = d.gamesPerPage;
+            catalogMsg.style.color = '#34d399';
+            catalogMsg.textContent = t('settings.saved');
         });
 
         const taxMsg = document.getElementById('admin-tax-msg');

@@ -420,7 +420,7 @@ app.get('/api/catalog', (req, res) => {
     const languages = req.query.l ? String(req.query.l).split(',').filter(Boolean) : [];
     const result = catalogDb.queryCatalog({
         page: Number(req.query.p) || 1,
-        limit: Number(req.query.limit) || 45,
+        limit: Number(req.query.limit) || catalogDb.getGamesPerPage(),
         search: String(req.query.s || ''),
         categories,
         languages,
@@ -587,6 +587,19 @@ app.delete('/api/admin/taxonomy', requireStaff, (req, res) => {
         if (dbChanged) saveDatabase(db);
 
         res.json(result);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+app.get('/api/admin/settings', requireStaff, (req, res) => {
+    res.json({ gamesPerPage: catalogDb.getGamesPerPage() });
+});
+
+app.put('/api/admin/settings', requireStaff, (req, res) => {
+    try {
+        const gamesPerPage = catalogDb.setGamesPerPage(req.body?.gamesPerPage);
+        res.json({ gamesPerPage });
     } catch (err) {
         res.status(400).json({ error: err.message });
     }
