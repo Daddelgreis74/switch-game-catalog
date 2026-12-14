@@ -20,6 +20,18 @@ LANGUAGES = [
     "SimplifiedChinese"
 ]
 
+def is_valid_text(text):
+    if not text or not isinstance(text, str):
+        return False
+    cleaned = text.strip()
+    if not cleaned:
+        return False
+    for ch in cleaned:
+        o = ord(ch)
+        if o == 0xFFFD or o < 32 or (0x7F <= o <= 0x9F):
+            return False
+    return True
+
 def parse_nacp(nacp_path):
     if not os.path.exists(nacp_path):
         return {}
@@ -39,10 +51,13 @@ def parse_nacp(nacp_path):
                 name_bytes = entry[:0x200].split(b'\x00')[0]
                 publisher_bytes = entry[0x200:0x300].split(b'\x00')[0]
                 
-                name = name_bytes.decode('utf-8', errors='ignore').strip()
-                publisher = publisher_bytes.decode('utf-8', errors='ignore').strip()
+                try:
+                    name = name_bytes.decode('utf-8').strip()
+                    publisher = publisher_bytes.decode('utf-8').strip()
+                except UnicodeDecodeError:
+                    continue
                 
-                if name or publisher:
+                if is_valid_text(name) and (not publisher or is_valid_text(publisher)):
                     metadata[LANGUAGES[i]] = {
                         "name": name,
                         "publisher": publisher
@@ -312,6 +327,9 @@ def extract_and_parse_control(stream, pfs0_files, hactool_path, keys_path, cache
         if not fname_id or fname_id.endswith("000"):
             title_id = normalize_base_id(title_id) or title_id
         
+    if not is_valid_text(game_title):
+        game_title = "Unknown Game"
+
     # Fallback to filename if title is unknown
     if (not game_title or game_title == "Unknown Game") and file_path:
         game_title = clean_title_from_filename(file_path)
@@ -489,12 +507,12 @@ def main():
                 # Check cache
                 cached_entries = [entry for entry in database.values() if entry.get("filePath") == file_path]
                 if cached_entries and cached_entries[0].get("fileSize") == file_size and cached_entries[0].get("modifiedTime") == mod_time:
-                    stale_xci = False
-                    if ext in ['.xci', '.xcz']:
+                    stale_entry = any(not is_valid_text(entry.get("title") or "") for entry in cached_entries)
+                    if not stale_entry and ext in ['.xci', '.xcz']:
                         fname_id = extract_title_id_from_filename(file_path)
                         if not fname_id or fname_id.endswith("000"):
-                            stale_xci = any((entry.get("titleId") or "") != "unknown" and not (entry.get("titleId") or "").endswith("000") for entry in cached_entries)
-                    if not stale_xci:
+                            stale_entry = any((entry.get("titleId") or "") != "unknown" and not (entry.get("titleId") or "").endswith("000") for entry in cached_entries)
+                    if not stale_entry:
                         for entry in database.values():
                             if entry.get("filePath") == file_path:
                                 scanned_games.append(entry)
