@@ -130,6 +130,8 @@ window.CATALOG_I18N = {
             disclaimer: 'Self-hosted library manager. Not affiliated with Nintendo Co., Ltd.',
             howto: 'DBI Setup Guide',
             repo: 'DBI Repo (/repo)',
+            switch_app: 'Switch App (.nro)',
+            switch_app_short: 'Switch App',
             profile: 'Profile'
         },
         settings: {
@@ -290,6 +292,8 @@ window.CATALOG_I18N = {
             disclaimer: 'Self-hosted Bibliotheks-Manager. Nicht mit Nintendo Co., Ltd. verbunden.',
             howto: 'DBI Anleitung',
             repo: 'DBI Repo (/repo)',
+            switch_app: 'Switch-App (.nro)',
+            switch_app_short: 'Switch-App',
             profile: 'Profil'
         },
         settings: {

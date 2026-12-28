@@ -162,6 +162,39 @@ button, input, select, textarea {
     gap: 10px;
 }
 
+.switch-app-pill {
+    width: auto;
+    height: 40px;
+    padding: 0 13px;
+    gap: 7px;
+    border-radius: var(--radius-pill);
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(139, 92, 246, 0.32);
+    color: #e9d5ff;
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease;
+}
+
+.switch-app-pill:hover {
+    background: rgba(139, 92, 246, 0.2);
+    border-color: rgba(168, 85, 247, 0.6);
+    box-shadow: 0 0 14px rgba(139, 92, 246, 0.22);
+    transform: translateY(-1px);
+    color: #fff;
+}
+
+.switch-joycon-svg {
+    flex-shrink: 0;
+    display: block;
+}
+
+.switch-app-dl-icon {
+    font-size: 16px;
+    opacity: 0.8;
+}
+
 .lang-toggle {
     display: inline-flex;
     background: var(--bg-base);
@@ -1550,11 +1583,41 @@ button, input, select, textarea {
 
 .footer-links {
     display: flex;
+    align-items: center;
     gap: 18px;
 }
 
 .footer-links a:hover {
     color: var(--text-primary);
+}
+
+.footer-app-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 500;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.footer-app-pill:hover {
+    border-color: rgba(139, 92, 246, 0.5);
+    background: rgba(139, 92, 246, 0.12);
+    color: #fff;
+}
+
+.footer-app-ext {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.72rem;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(139, 92, 246, 0.18);
+    color: #ddd6fe;
 }
 
 /* --- Responsive --- */
@@ -1573,8 +1636,15 @@ button, input, select, textarea {
     .detail-hero-content {
         max-width: 100%;
     }
-    .brand-name {
+    .brand-name,
+    .switch-app-label,
+    .switch-app-dl-icon {
         display: none;
+    }
+    .switch-app-pill {
+        width: 40px;
+        padding: 0;
+        justify-content: center;
     }
     .header-inner {
         padding: 10px 14px;
