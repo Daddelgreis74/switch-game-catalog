@@ -1,6 +1,8 @@
 # NSW Game Catalog & Server
 
 [![Language: Deutsch](https://img.shields.io/badge/Language-Deutsch-blue.svg)](README.de.md)
+[![Language: English](https://img.shields.io/badge/Language-English-lightgrey.svg)](README.md)
+[![Switch App: NeoCatalog.nro](https://img.shields.io/badge/Switch%20App-NeoCatalog.nro-22d3ee?logo=nintendo-switch)](https://github.com/Daddelgreis74/NeoCatalog)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Docker Image](https://img.shields.io/badge/Docker-ghcr.io-blue?logo=docker)](https://github.com/Daddelgreis74/switch-game-catalog/pkgs/container/switch-game-catalog)
 
@@ -20,7 +22,22 @@ Das System katalogisiert vorhandene Spiele (`.nsp`, `.nsz`, `.zip`, `.xci`), lie
 - 📤 **Drag & Drop Upload:** Lade Spieldateien bis zu 40 GB direkt im Browser hoch (mit Live-Fortschrittsbalken). Die Dateien werden automatisch einsortiert und gescannt.
 - 📥 **Direkter Download:** Ermöglicht das Herunterladen der Originaldateien über das Netzwerk.
 - 🗑️ **Löschfunktion:** Ermöglicht das dauerhafte Löschen von Spieldateien und deren Cache direkt über die Web-Oberfläche.
+- 🕹️ **NeoCatalog Switch Companion-App:** Durchsuche deinen Katalog direkt auf der Nintendo Switch und installiere `.nsp`-, `.nsz`- und `.xci`-Dateien per WLAN/LAN-Streaming mit [NeoCatalog](https://github.com/Daddelgreis74/NeoCatalog).
 - 🐳 **Docker & TrueNAS-Ready:** Beinhaltet ein Multi-Stage Dockerfile, das `hactool` auf Linux-Systemen wie TrueNAS SCALE nativ aus dem Quellcode kompiliert.
+
+---
+
+## 🕹️ Nintendo Switch Companion-App (NeoCatalog)
+
+**[NeoCatalog](https://github.com/Daddelgreis74/NeoCatalog)** ist der native Nintendo Switch Homebrew-Client (`.nro`) für diesen Server. Damit kannst du deinen Katalog direkt auf der Switch durchsuchen und Basis-Spiele, Updates sowie DLCs (`.nsp`, `.nsz`, `.xci`) ohne USB-Kabel per WLAN/LAN direkt installieren – inklusive Installiert-Badges, SD-/Titel-Manager und In-App-Updater.
+
+- **Direkter Download (Aktuelle `.nro`):** [NeoCatalog.nro](https://github.com/Daddelgreis74/NeoCatalog/releases/latest/download/NeoCatalog.nro) *(auch direkt über Header und Footer in der Web-Oberfläche verlinkt)*
+- **Repository & Releases:** [github.com/Daddelgreis74/NeoCatalog](https://github.com/Daddelgreis74/NeoCatalog)
+
+**Schnelleinrichtung:**
+1. Lade [`NeoCatalog.nro`](https://github.com/Daddelgreis74/NeoCatalog/releases/latest/download/NeoCatalog.nro) herunter und kopiere die Datei nach `sdmc:/switch/NeoCatalog/NeoCatalog.nro`.
+2. Starte **NeoCatalog** über das Homebrew-Menü auf deiner Switch.
+3. Öffne die **Einstellungen** und trage deine Server-URL ein (z. B. `http://<DEINE-SERVER-IP>:3000`).
 
 ---
 
