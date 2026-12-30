@@ -148,6 +148,7 @@
             state.user = null;
         }
         const navSettings = document.getElementById('nav-settings');
+        const navUploadBtn = document.getElementById('nav-upload-btn');
         if (state.user) {
             headerUsername.textContent = state.user.username;
             headerUsername.classList.remove('hidden');
@@ -156,9 +157,15 @@
             } else {
                 navSettings?.classList.add('hidden');
             }
+            if (['admin', 'coadmin', 'moderator'].includes(state.user.role)) {
+                navUploadBtn?.classList.remove('hidden');
+            } else {
+                navUploadBtn?.classList.add('hidden');
+            }
         } else {
             headerUsername.classList.add('hidden');
             navSettings?.classList.add('hidden');
+            navUploadBtn?.classList.add('hidden');
         }
     }
 
@@ -977,16 +984,80 @@
             : `<p class="muted-text">${escapeHtml(t('profile.no_activity'))}</p>`;
 
         const isStaff = state.user && ['admin', 'coadmin'].includes(state.user.role);
+        const canUpload = state.user && ['admin', 'coadmin', 'moderator'].includes(state.user.role);
+
+        let linkedConsoles = [];
+        if (isOwnProfile && state.user) {
+            try {
+                const cRes = await fetch('/api/profile/consoles');
+                if (cRes.ok) {
+                    const cData = await cRes.json();
+                    linkedConsoles = cData.consoles || [];
+                }
+            } catch {}
+        }
+
+        const renderConsolesListHtml = (items) => {
+            if (!items.length) {
+                return `<p class="muted-text" style="margin-bottom:12px;">${escapeHtml(t('profile.no_consoles'))}</p>`;
+            }
+            return `<div class="console-list">${items.map(c => `
+                <div class="console-row">
+                    <div class="console-meta">
+                        <span class="console-serial">${escapeHtml(c.serial)}</span>
+                        ${c.lastSeen ? `<span class="console-last-seen">${escapeHtml(t('profile.last_seen'))}: ${escapeHtml(formatDate(c.lastSeen))}</span>` : ''}
+                    </div>
+                    <button type="button" class="btn-pill btn-ghost btn-sm console-unlink-btn" data-console-id="${c.id}" data-console-serial="${escapeHtml(c.serial)}">${escapeHtml(t('profile.unlink'))}</button>
+                </div>
+            `).join('')}</div>`;
+        };
+
+        const consolesCard = (isOwnProfile && state.user) ? `
+            <section class="detail-section-card" id="profile-consoles-card">
+                <h2 class="detail-section-title"><span class="material-symbols-outlined">videogame_asset</span> ${escapeHtml(t('profile.consoles_title'))}</h2>
+                <p class="muted-text" style="margin-bottom:14px;">${escapeHtml(t('profile.consoles_desc'))}</p>
+                <div id="profile-consoles-list">${renderConsolesListHtml(linkedConsoles)}</div>
+                <div class="console-actions-row">
+                    <button type="button" class="btn-pill btn-secondary" id="console-pairing-btn">
+                        <span class="material-symbols-outlined" style="font-size:18px;">qr_code_2</span>
+                        <span>${escapeHtml(t('profile.get_pairing_code'))}</span>
+                    </button>
+                </div>
+                <div class="pairing-code-box hidden" id="console-pairing-box">
+                    <div class="pairing-code-header">
+                        <span class="pairing-code-value" id="console-pairing-value">------</span>
+                        <button type="button" class="btn-pill btn-ghost btn-sm" id="console-pairing-copy">${escapeHtml(t('profile.copy_code'))}</button>
+                    </div>
+                    <p class="muted-text" style="font-size:0.82rem;margin-top:6px;">${escapeHtml(t('profile.pairing_code_hint'))}</p>
+                </div>
+                <details class="console-manual-details">
+                    <summary>${escapeHtml(t('profile.link_manually'))}</summary>
+                    <form class="console-manual-form" id="console-manual-form">
+                        <input type="text" class="text-input" id="console-manual-serial" placeholder="${escapeHtml(t('profile.serial_placeholder'))}" required maxlength="24">
+                        <button type="submit" class="btn-pill btn-primary btn-sm">${escapeHtml(t('profile.link_btn'))}</button>
+                    </form>
+                    <p class="auth-error hidden" id="console-manual-error" style="margin-top:8px;"></p>
+                </details>
+            </section>
+        ` : '';
+
         const adminTools = (isOwnProfile && state.user) ? `
             <section class="detail-section-card">
                 <h2 class="detail-section-title"><span class="material-symbols-outlined">build</span> ${escapeHtml(t('profile.admin_tools'))}</h2>
                 <div style="display:flex;flex-wrap:wrap;gap:12px;">
                     ${isStaff ? `<button type="button" class="btn-pill btn-primary" id="profile-open-settings"><span class="material-symbols-outlined" style="font-size:18px;">settings</span><span>${escapeHtml(t('settings.title'))}</span></button>` : ''}
-                    <button type="button" class="btn-pill btn-secondary" id="profile-open-upload">${escapeHtml(t('nav.upload'))}</button>
-                    <button type="button" class="btn-pill btn-secondary" id="profile-open-keys">prod.keys</button>
+                    ${canUpload ? `<button type="button" class="btn-pill btn-secondary" id="profile-open-upload">${escapeHtml(t('nav.upload'))}</button>` : ''}
+                    ${canUpload ? `<button type="button" class="btn-pill btn-secondary" id="profile-open-keys">prod.keys</button>` : ''}
                     <button type="button" class="btn-pill btn-ghost" id="profile-logout-btn">${escapeHtml(t('profile.logout_btn'))}</button>
                 </div>
             </section>
+        ` : '';
+
+        const profileGrid = (isOwnProfile && state.user) ? `
+            <div class="profile-grid">
+                ${consolesCard}
+                ${adminTools}
+            </div>
         ` : '';
 
         appMain.innerHTML = `
@@ -997,12 +1068,82 @@
                     <span class="cat-badge">${escapeHtml(roleLabel)}</span>
                 </div>
             </section>
-            ${adminTools}
+            ${profileGrid}
             <section class="detail-section-card">
                 <h2 class="detail-section-title">${escapeHtml(t('profile.recent_comments'))}</h2>
                 <div style="display:flex;flex-direction:column;gap:10px;">${commentsHtml}</div>
             </section>
         `;
+
+        const bindConsoleUnlinkButtons = () => {
+            document.querySelectorAll('.console-unlink-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const serial = btn.dataset.consoleSerial || '';
+                    if (!confirm(t('profile.unlink_confirm', { serial }))) return;
+                    const delRes = await fetch(`/api/profile/consoles/${encodeURIComponent(btn.dataset.consoleId)}`, { method: 'DELETE' });
+                    if (delRes.ok) {
+                        const listRes = await fetch('/api/profile/consoles');
+                        const listData = listRes.ok ? await listRes.json() : { consoles: [] };
+                        const listContainer = document.getElementById('profile-consoles-list');
+                        if (listContainer) {
+                            listContainer.innerHTML = renderConsolesListHtml(listData.consoles || []);
+                            bindConsoleUnlinkButtons();
+                        }
+                    }
+                });
+            });
+        };
+        bindConsoleUnlinkButtons();
+
+        document.getElementById('console-pairing-btn')?.addEventListener('click', async () => {
+            const pRes = await fetch('/api/profile/consoles/pairing-code', { method: 'POST' });
+            if (!pRes.ok) return;
+            const pData = await pRes.json();
+            const box = document.getElementById('console-pairing-box');
+            const val = document.getElementById('console-pairing-value');
+            if (box && val && pData.code) {
+                val.textContent = pData.code;
+                box.classList.remove('hidden');
+            }
+        });
+
+        document.getElementById('console-pairing-copy')?.addEventListener('click', async () => {
+            const code = document.getElementById('console-pairing-value')?.textContent?.trim();
+            if (!code) return;
+            try { await navigator.clipboard.writeText(code); } catch {}
+            const btn = document.getElementById('console-pairing-copy');
+            if (btn) {
+                const orig = btn.textContent;
+                btn.textContent = t('detail.copied');
+                setTimeout(() => { btn.textContent = orig; }, 1500);
+            }
+        });
+
+        document.getElementById('console-manual-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const input = document.getElementById('console-manual-serial');
+            const errEl = document.getElementById('console-manual-error');
+            errEl.classList.add('hidden');
+            const resLink = await fetch('/api/profile/consoles', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ serial: input.value.trim() })
+            });
+            const linkData = await resLink.json();
+            if (!resLink.ok) {
+                errEl.textContent = linkData.error || 'Error';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            input.value = '';
+            const listRes = await fetch('/api/profile/consoles');
+            const listData = listRes.ok ? await listRes.json() : { consoles: [] };
+            const listContainer = document.getElementById('profile-consoles-list');
+            if (listContainer) {
+                listContainer.innerHTML = renderConsolesListHtml(listData.consoles || []);
+                bindConsoleUnlinkButtons();
+            }
+        });
 
         appMain.querySelectorAll('[data-jump-game]').forEach(el => {
             el.addEventListener('click', () => navigate(`/${state.lang}/game/${encodeURIComponent(el.dataset.jumpGame)}`));
@@ -1457,15 +1598,32 @@
     // --- Upload & Scan Modal ---
     const uploadModal = document.getElementById('upload-modal');
     const uploadModalCloseBtn = document.getElementById('upload-modal-close');
+    const uploadCancelBtn = document.getElementById('upload-cancel-btn');
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('file-input');
 
     let uploadBatchHasError = false;
+    let currentUploadXhr = null;
+    let uploadBatchTotal = 0;
+    let uploadBatchDone = 0;
+
+    function formatEta(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '—';
+        const s = Math.round(seconds);
+        if (s < 60) return `${s}s`;
+        const m = Math.floor(s / 60);
+        const remS = s % 60;
+        if (m < 60) return `${m}m ${String(remS).padStart(2, '0')}s`;
+        const h = Math.floor(m / 60);
+        const remM = m % 60;
+        return `${h}h ${String(remM).padStart(2, '0')}m`;
+    }
 
     function setUploadModalLocked(locked) {
         uploadModalCloseBtn.disabled = locked;
         uploadModalCloseBtn.style.opacity = locked ? '0.35' : '';
         uploadModalCloseBtn.style.pointerEvents = locked ? 'none' : '';
+        uploadCancelBtn?.classList.toggle('hidden', !locked);
     }
 
     function closeUploadModalIfIdle() {
@@ -1486,6 +1644,7 @@
         document.getElementById('upload-percent').textContent = '0%';
         document.getElementById('progress-bar-fill').style.width = '0%';
         document.getElementById('upload-status').textContent = '';
+        uploadCancelBtn?.classList.add('hidden');
     }
 
     document.getElementById('nav-upload-btn').addEventListener('click', () => {
@@ -1495,6 +1654,13 @@
     uploadModalCloseBtn.addEventListener('click', closeUploadModalIfIdle);
     document.getElementById('upload-modal-backdrop').addEventListener('click', closeUploadModalIfIdle);
 
+    uploadCancelBtn?.addEventListener('click', () => {
+        if (!state.isUploading || !currentUploadXhr) return;
+        if (!confirm(t('upload.cancel_confirm'))) return;
+        state.uploadQueue = [];
+        currentUploadXhr.abort();
+    });
+
     document.getElementById('modal-scan-btn').addEventListener('click', async () => {
         const statusEl = document.getElementById('modal-scan-status');
         statusEl.textContent = t('upload.scanning');
@@ -1503,7 +1669,12 @@
             statusEl.textContent = t('upload.scan_done');
             route();
         } else {
-            statusEl.textContent = 'Scan failed';
+            let errMsg = 'Scan failed';
+            try {
+                const errData = await res.json();
+                if (errData.error) errMsg = errData.error;
+            } catch {}
+            statusEl.textContent = errMsg;
         }
     });
 
@@ -1522,7 +1693,10 @@
     function queueUploads(files) {
         if (!state.isUploading && state.uploadQueue.length === 0) {
             uploadBatchHasError = false;
+            uploadBatchTotal = 0;
+            uploadBatchDone = 0;
         }
+        uploadBatchTotal += files.length;
         for (const f of files) state.uploadQueue.push(f);
         fileInput.value = '';
         processUploadQueue();
@@ -1530,10 +1704,13 @@
 
     function finishUploadItem() {
         state.isUploading = false;
+        currentUploadXhr = null;
         if (state.uploadQueue.length > 0) {
             processUploadQueue();
             return;
         }
+        uploadBatchTotal = 0;
+        uploadBatchDone = 0;
         lastUploadPercent = null;
         updateUploadTabTitle(null);
         setUploadModalLocked(false);
@@ -1547,6 +1724,7 @@
         if (state.isUploading || state.uploadQueue.length === 0) return;
         const file = state.uploadQueue.shift();
         state.isUploading = true;
+        uploadBatchDone += 1;
         setUploadModalLocked(true);
         lastUploadPercent = 0;
         updateUploadTabTitle(0);
@@ -1557,13 +1735,19 @@
         const fill = document.getElementById('progress-bar-fill');
         const st = document.getElementById('upload-status');
 
+        const queuePrefix = uploadBatchTotal > 1
+            ? t('upload.queue_prefix', { current: uploadBatchDone, total: uploadBatchTotal })
+            : '';
+
         box.classList.remove('hidden');
-        fname.textContent = file.name;
+        fname.textContent = queuePrefix + file.name;
         pct.textContent = '0%';
         fill.style.width = '0%';
         st.textContent = t('upload.preparing');
 
+        const uploadStartMs = performance.now();
         const xhr = new XMLHttpRequest();
+        currentUploadXhr = xhr;
         xhr.timeout = 0;
         xhr.upload.addEventListener('progress', (e) => {
             if (e.lengthComputable) {
@@ -1571,11 +1755,24 @@
                 pct.textContent = p + '%';
                 fill.style.width = p + '%';
                 lastUploadPercent = p;
-                updateUploadTabTitle(p);
-                st.textContent = t('upload.progress', {
-                    uploaded: (e.loaded / (1024 * 1024)).toFixed(1),
-                    total: (e.total / (1024 * 1024)).toFixed(1)
-                });
+
+                if (p >= 100) {
+                    document.title = `⚙ 100% • ${t('app_title')}`;
+                    st.textContent = t('upload.scanning_after_upload');
+                    uploadCancelBtn?.classList.add('hidden');
+                } else {
+                    updateUploadTabTitle(p);
+                    const elapsedSec = Math.max(0.1, (performance.now() - uploadStartMs) / 1000);
+                    const speedBytes = e.loaded / elapsedSec;
+                    const speedMb = (speedBytes / (1024 * 1024)).toFixed(1);
+                    const etaSec = speedBytes > 0 ? (e.total - e.loaded) / speedBytes : -1;
+                    st.textContent = t('upload.progress_detail', {
+                        uploaded: (e.loaded / (1024 * 1024)).toFixed(1),
+                        total: (e.total / (1024 * 1024)).toFixed(1),
+                        speed: speedMb,
+                        eta: formatEta(etaSec)
+                    });
+                }
             }
         });
         xhr.addEventListener('load', () => {
@@ -1584,7 +1781,12 @@
                 route();
             } else {
                 uploadBatchHasError = true;
-                st.textContent = 'Upload failed';
+                let errMsg = `Upload failed (HTTP ${xhr.status})`;
+                try {
+                    const parsed = JSON.parse(xhr.responseText);
+                    if (parsed && parsed.error) errMsg = parsed.error;
+                } catch {}
+                st.textContent = errMsg;
             }
             finishUploadItem();
         });
@@ -1595,7 +1797,7 @@
         });
         xhr.addEventListener('abort', () => {
             uploadBatchHasError = true;
-            st.textContent = 'Upload aborted';
+            st.textContent = t('upload.aborted');
             finishUploadItem();
         });
         xhr.open('POST', `/api/upload?name=${encodeURIComponent(file.name)}`);

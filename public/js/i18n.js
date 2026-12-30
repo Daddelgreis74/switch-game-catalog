@@ -104,7 +104,19 @@ window.CATALOG_I18N = {
             recent_comments: 'Recent Comments',
             recent_ratings: 'Recent Ratings',
             no_activity: 'No activity recorded yet.',
-            first_user_hint: 'Tip: The first registered account automatically receives Administrator privileges.'
+            first_user_hint: 'Tip: The first registered account automatically receives Administrator privileges.',
+            consoles_title: 'Consoles',
+            consoles_desc: 'Link your Nintendo Switch serial number so NeoCatalog authenticates automatically without signing in again.',
+            no_consoles: 'No consoles linked yet.',
+            unlink: 'Unlink',
+            unlink_confirm: 'Unlink console "{serial}"?',
+            get_pairing_code: 'Get pairing code',
+            pairing_code_hint: 'Valid for 10 minutes. Enter this code in NeoCatalog → Settings → Link Console.',
+            copy_code: 'Copy',
+            link_manually: 'Link manually',
+            serial_placeholder: 'Switch Serial (e.g. XAJ70020335529)',
+            link_btn: 'Link console',
+            last_seen: 'Last seen'
         },
         upload: {
             modal_title: 'Library & Upload',
@@ -115,6 +127,12 @@ window.CATALOG_I18N = {
             browse: 'or click to select files (40GB+ stream supported)',
             preparing: 'Preparing upload...',
             progress: 'Uploading: {uploaded} MB / {total} MB',
+            progress_detail: '{uploaded} MB / {total} MB • {speed} MB/s • ETA {eta}',
+            queue_prefix: 'File {current}/{total}: ',
+            scanning_after_upload: 'Upload complete — scanning library...',
+            cancel: 'Cancel',
+            cancel_confirm: 'Cancel the active upload and clear the queue?',
+            aborted: 'Upload cancelled.',
             success: 'Upload & scan completed!'
         },
         keys: {
@@ -266,7 +284,19 @@ window.CATALOG_I18N = {
             recent_comments: 'Letzte Kommentare',
             recent_ratings: 'Letzte Bewertungen',
             no_activity: 'Noch keine Aktivität vorhanden.',
-            first_user_hint: 'Hinweis: Das erste registrierte Konto erhält automatisch Administrator-Rechte.'
+            first_user_hint: 'Hinweis: Das erste registrierte Konto erhält automatisch Administrator-Rechte.',
+            consoles_title: 'Konsolen',
+            consoles_desc: 'Verknüpfe die Seriennummer deiner Nintendo Switch, damit sich NeoCatalog automatisch ohne erneutes Login verbindet.',
+            no_consoles: 'Noch keine Konsolen verknüpft.',
+            unlink: 'Trennen',
+            unlink_confirm: 'Konsole "{serial}" wirklich trennen?',
+            get_pairing_code: 'Kopplungscode erzeugen',
+            pairing_code_hint: '10 Minuten gültig. Diesen Code in NeoCatalog → Einstellungen → Konsole verbinden eingeben.',
+            copy_code: 'Kopieren',
+            link_manually: 'Manuell verknüpfen',
+            serial_placeholder: 'Switch-Seriennummer (z. B. XAJ70020335529)',
+            link_btn: 'Verknüpfen',
+            last_seen: 'Zuletzt aktiv'
         },
         upload: {
             modal_title: 'Bibliothek & Upload',
@@ -277,6 +307,12 @@ window.CATALOG_I18N = {
             browse: 'oder klicken zum Auswählen (40GB+ Stream unterstützt)',
             preparing: 'Upload wird vorbereitet...',
             progress: 'Hochladen: {uploaded} MB / {total} MB',
+            progress_detail: '{uploaded} MB / {total} MB • {speed} MB/s • Restzeit {eta}',
+            queue_prefix: 'Datei {current}/{total}: ',
+            scanning_after_upload: 'Upload abgeschlossen – Bibliothek wird gescannt…',
+            cancel: 'Abbrechen',
+            cancel_confirm: 'Laufenden Upload abbrechen und Warteschlange leeren?',
+            aborted: 'Upload abgebrochen.',
             success: 'Upload & Scan abgeschlossen!'
         },
         keys: {

@@ -223,6 +223,15 @@ app.use((req, res, next) => {
     const cookies = parseCookies(req);
     req.sessionToken = cookies.nsw_session || null;
     req.user = req.sessionToken ? catalogDb.getSessionUser(req.sessionToken) : null;
+    if (!req.user) {
+        const consoleSerial = req.headers['x-switch-serial'] || req.query.serial || '';
+        if (consoleSerial) {
+            req.user = catalogDb.getUserByConsoleSerial(consoleSerial);
+            if (req.user) {
+                req.consoleSerial = String(consoleSerial).trim().toUpperCase();
+            }
+        }
+    }
     next();
 });
 
@@ -529,6 +538,14 @@ const requireStaff = (req, res, next) => {
     next();
 };
 
+const requireUploadAccess = (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required. Please sign in to upload.' });
+    if (!['admin', 'coadmin', 'moderator'].includes(req.user.role)) {
+        return res.status(403).json({ error: 'Admin, Co-Admin, or Moderator privileges required.' });
+    }
+    next();
+};
+
 // --- Admin Settings Routes ---
 app.post('/api/admin/taxonomy', requireStaff, (req, res) => {
     try {
@@ -681,6 +698,58 @@ app.post('/api/auth/logout', (req, res) => {
     res.json({ ok: true });
 });
 
+// --- Switch Console Linking & Auto-Auth Routes ---
+app.get('/api/profile/consoles', requireAuth, (req, res) => {
+    res.json({ consoles: catalogDb.listUserConsoles(req.user.id) });
+});
+
+app.post('/api/profile/consoles/pairing-code', requireAuth, (req, res) => {
+    try {
+        const pairing = catalogDb.createPairingCode(req.user.id);
+        res.json(pairing);
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+app.post('/api/profile/consoles', requireAuth, (req, res) => {
+    try {
+        const { serial, label } = req.body || {};
+        const linked = catalogDb.linkConsoleManual(req.user.id, serial, label || '');
+        res.status(201).json({ console: linked });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+app.delete('/api/profile/consoles/:id', requireAuth, (req, res) => {
+    try {
+        const result = catalogDb.unlinkConsole(req.user.id, req.params.id);
+        res.json(result);
+    } catch (err) {
+        res.status(404).json({ error: err.message });
+    }
+});
+
+app.post('/api/console/pair', (req, res) => {
+    try {
+        const { code, serial, label } = req.body || {};
+        const result = catalogDb.pairConsoleByCode(code, serial, label || '');
+        res.json({ linked: true, user: result.user, console: result.console });
+    } catch (err) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+app.get('/api/console/status', (req, res) => {
+    const rawSerial = req.headers['x-switch-serial'] || req.query.serial || '';
+    res.json({
+        linked: Boolean(req.user),
+        serial: req.consoleSerial || String(rawSerial).trim().toUpperCase(),
+        user: req.user || null
+    });
+});
+
 app.get('/api/users/:username', (req, res) => {
     const profile = catalogDb.getPublicUserProfile(req.params.username);
     if (!profile) {
@@ -761,7 +830,7 @@ const runScannerSync = (callback) => {
     });
 };
 
-app.post('/api/scan', (req, res) => {
+app.post('/api/scan', requireUploadAccess, (req, res) => {
     runScannerSync((error, dbContent) => {
         if (error) {
             console.error(`Scanner error: ${error.message}`);
@@ -820,7 +889,7 @@ app.delete('/api/games/:dbKey', (req, res) => {
     res.json({ message: 'Game successfully deleted.', dbKey });
 });
 
-app.post('/api/upload', (req, res) => {
+app.post('/api/upload', requireUploadAccess, (req, res) => {
     req.setTimeout(0);
     if (res.setTimeout) res.setTimeout(0);
 
@@ -839,12 +908,29 @@ app.post('/api/upload', (req, res) => {
         return res.status(400).json({ error: 'Ungültiger Dateipfad.' });
     }
 
-    console.log(`Piping upload stream to: ${destPath}`);
-    const writeStream = fs.createWriteStream(destPath, { highWaterMark: 1024 * 1024 });
+    const partPath = `${destPath}.part`;
+    let uploadAborted = false;
+
+    const cleanupPartFile = () => {
+        if (fs.existsSync(partPath)) {
+            try { fs.unlinkSync(partPath); } catch (e) {}
+        }
+    };
+
+    console.log(`Piping upload stream to: ${partPath}`);
+    const writeStream = fs.createWriteStream(partPath, { highWaterMark: 1024 * 1024 });
     req.pipe(writeStream);
 
     writeStream.on('error', (err) => {
+        uploadAborted = true;
+        cleanupPartFile();
         console.error(`Write stream error: ${err}`);
+        if (res.headersSent) return;
+        if (err.code === 'ENOSPC') {
+            return res.status(507).json({
+                error: 'Nicht genügend Speicherplatz auf dem Server (/games).'
+            });
+        }
         if (err.code === 'EACCES') {
             return res.status(500).json({
                 error: 'Keine Schreibberechtigung auf den Spiele-Ordner (/games).'
@@ -854,25 +940,38 @@ app.post('/api/upload', (req, res) => {
     });
 
     req.on('aborted', () => {
+        uploadAborted = true;
         console.warn(`Upload aborted by client: ${safeName}`);
         writeStream.destroy();
-        if (fs.existsSync(destPath)) {
-            try { fs.unlinkSync(destPath); } catch (e) {}
-        }
+        cleanupPartFile();
     });
 
     req.on('error', (err) => {
+        uploadAborted = true;
         console.error(`Request stream error: ${err}`);
         writeStream.destroy();
-        if (fs.existsSync(destPath)) {
-            try { fs.unlinkSync(destPath); } catch (e) {}
-        }
+        cleanupPartFile();
         if (!res.headersSent) {
             res.status(500).json({ error: 'Verbindungsabbruch während des Uploads: ' + err.message });
         }
     });
 
     writeStream.on('finish', () => {
+        if (uploadAborted) {
+            cleanupPartFile();
+            return;
+        }
+        try {
+            fs.renameSync(partPath, destPath);
+        } catch (renameErr) {
+            cleanupPartFile();
+            console.error(`Rename error after upload: ${renameErr}`);
+            if (!res.headersSent) {
+                return res.status(500).json({ error: 'Fehler beim Finalisieren der Datei: ' + renameErr.message });
+            }
+            return;
+        }
+
         console.log(`Upload completed: ${safeName}. Triggering automatic scan...`);
         runScannerSync((scanErr) => {
             if (scanErr) {

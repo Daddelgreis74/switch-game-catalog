@@ -206,9 +206,27 @@ function createCatalogDb({ sqlitePath, cacheDir, appDir }) {
             value TEXT NOT NULL
         );
 
+        CREATE TABLE IF NOT EXISTS user_consoles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            serial TEXT UNIQUE NOT NULL COLLATE NOCASE,
+            label TEXT DEFAULT '',
+            last_seen TEXT DEFAULT (datetime('now')),
+            created_at TEXT DEFAULT (datetime('now')),
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS console_pairing_codes (
+            code TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            expires_at TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+
         CREATE INDEX IF NOT EXISTS idx_game_files_base ON game_files(base_title_id);
         CREATE INDEX IF NOT EXISTS idx_comments_game ON comments(base_title_id);
         CREATE INDEX IF NOT EXISTS idx_comments_created ON comments(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_user_consoles_user ON user_consoles(user_id);
     `);
 
     const seedTaxonomyIfEmpty = (kind, defaults) => {
@@ -978,12 +996,109 @@ function createCatalogDb({ sqlitePath, cacheDir, appDir }) {
         return num;
     };
 
+    const normalizeConsoleSerial = (raw) => {
+        const clean = String(raw || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+        if (!/^[A-Z0-9]{8,24}$/.test(clean)) {
+            throw new Error('Invalid Switch serial number format (8-24 alphanumeric characters).');
+        }
+        return clean;
+    };
+
+    const listUserConsoles = (userId) => {
+        return db.prepare(`
+            SELECT id, serial, label, last_seen AS lastSeen, created_at AS createdAt
+            FROM user_consoles
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
+        `).all(userId);
+    };
+
+    const linkConsoleManual = (userId, rawSerial, label = '') => {
+        const serial = normalizeConsoleSerial(rawSerial);
+        const cleanLabel = String(label || '').trim().slice(0, 64);
+        const existing = db.prepare('SELECT id, user_id, serial, label, last_seen AS lastSeen, created_at AS createdAt FROM user_consoles WHERE serial = ?').get(serial);
+        if (existing) {
+            if (existing.user_id !== userId) {
+                throw new Error('This console serial is already linked to another account.');
+            }
+            if (cleanLabel) {
+                db.prepare("UPDATE user_consoles SET label = ?, last_seen = datetime('now') WHERE id = ?").run(cleanLabel, existing.id);
+            } else {
+                db.prepare("UPDATE user_consoles SET last_seen = datetime('now') WHERE id = ?").run(existing.id);
+            }
+            return db.prepare('SELECT id, serial, label, last_seen AS lastSeen, created_at AS createdAt FROM user_consoles WHERE id = ?').get(existing.id);
+        }
+        const info = db.prepare('INSERT INTO user_consoles (user_id, serial, label) VALUES (?, ?, ?)').run(userId, serial, cleanLabel);
+        return db.prepare('SELECT id, serial, label, last_seen AS lastSeen, created_at AS createdAt FROM user_consoles WHERE id = ?').get(info.lastInsertRowid);
+    };
+
+    const unlinkConsole = (userId, consoleId) => {
+        const res = db.prepare('DELETE FROM user_consoles WHERE id = ? AND user_id = ?').run(Number(consoleId), userId);
+        if (res.changes === 0) {
+            throw new Error('Console not found.');
+        }
+        return { ok: true };
+    };
+
+    const createPairingCode = (userId) => {
+        db.prepare("DELETE FROM console_pairing_codes WHERE expires_at <= datetime('now')").run();
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 6; i++) {
+            code += alphabet[crypto.randomInt(0, alphabet.length)];
+        }
+        db.prepare("INSERT OR REPLACE INTO console_pairing_codes (code, user_id, expires_at) VALUES (?, ?, datetime('now', '+10 minutes'))").run(code, userId);
+        const row = db.prepare('SELECT code, expires_at AS expiresAt FROM console_pairing_codes WHERE code = ?').get(code);
+        return row;
+    };
+
+    const pairConsoleByCode = (rawCode, rawSerial, label = '') => {
+        const code = String(rawCode || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+        if (!code) {
+            throw new Error('Pairing code is required.');
+        }
+        db.prepare("DELETE FROM console_pairing_codes WHERE expires_at <= datetime('now')").run();
+        const row = db.prepare('SELECT code, user_id FROM console_pairing_codes WHERE code = ?').get(code);
+        if (!row) {
+            throw new Error('Invalid or expired pairing code.');
+        }
+        const linkedConsole = linkConsoleManual(row.user_id, rawSerial, label);
+        db.prepare('DELETE FROM console_pairing_codes WHERE code = ?').run(code);
+        const user = db.prepare('SELECT id, username, role, avatar_color AS avatarColor FROM users WHERE id = ?').get(row.user_id);
+        return { user, console: linkedConsole };
+    };
+
+    const getUserByConsoleSerial = (rawSerial) => {
+        const clean = String(rawSerial || '').trim().toUpperCase().replace(/[\s-]+/g, '');
+        if (!/^[A-Z0-9]{8,24}$/.test(clean)) return null;
+        const row = db.prepare(`
+            SELECT c.id AS console_id, u.id, u.username, u.role, u.avatar_color AS avatarColor
+            FROM user_consoles c
+            JOIN users u ON u.id = c.user_id
+            WHERE c.serial = ?
+        `).get(clean);
+        if (!row) return null;
+        db.prepare("UPDATE user_consoles SET last_seen = datetime('now') WHERE id = ?").run(row.console_id);
+        return {
+            id: row.id,
+            username: row.username,
+            role: row.role,
+            avatarColor: row.avatarColor
+        };
+    };
+
     return {
         dbPath,
         getSetting,
         setSetting,
         getGamesPerPage,
         setGamesPerPage,
+        listUserConsoles,
+        linkConsoleManual,
+        unlinkConsole,
+        createPairingCode,
+        pairConsoleByCode,
+        getUserByConsoleSerial,
         syncFromGamesJson,
         queryCatalog,
         getGameDetails,

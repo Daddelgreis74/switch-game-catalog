@@ -1652,4 +1652,119 @@ button, input, select, textarea {
     .page-container {
         padding: 16px 14px 40px;
     }
+    .profile-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* --- Upload Footer & Profile Consoles --- */
+.upload-progress-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.upload-progress-footer .progress-status {
+    margin-top: 0;
+    flex: 1;
+}
+
+.profile-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+}
+
+.console-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.console-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.console-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.console-serial {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-primary, #f8fafc);
+}
+
+.console-last-seen {
+    font-size: 0.78rem;
+    color: var(--text-muted, #94a3b8);
+}
+
+.console-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pairing-code-box {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(139, 92, 246, 0.12);
+    border: 1px solid rgba(139, 92, 246, 0.35);
+}
+
+.pairing-code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.pairing-code-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 1.45rem;
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    color: #ddd6fe;
+}
+
+.console-manual-details {
+    margin-top: 14px;
+}
+
+.console-manual-details summary {
+    cursor: pointer;
+    color: var(--text-muted, #94a3b8);
+    font-size: 0.9rem;
+    user-select: none;
+}
+
+.console-manual-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+}
+
+.console-manual-form .text-input {
+    flex: 1;
+    min-width: 0;
 }
