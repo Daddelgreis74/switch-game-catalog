@@ -66,9 +66,21 @@
         return str;
     }
 
+    let lastUploadPercent = null;
+
+    function updateUploadTabTitle(percent = lastUploadPercent) {
+        if (state.isUploading || state.uploadQueue.length > 0) {
+            document.title = percent !== null
+                ? `⬆ ${percent}% • ${t('app_title')}`
+                : `⬆ ${t('app_title')}`;
+        } else {
+            document.title = t('app_title');
+        }
+    }
+
     function applyStaticI18n() {
         document.documentElement.lang = state.lang;
-        document.title = t('app_title');
+        updateUploadTabTitle();
         searchInput.placeholder = t('nav.search_placeholder');
 
         document.querySelectorAll('.lang-pill-btn').forEach(btn => {
@@ -1444,10 +1456,29 @@
 
     // --- Upload & Scan Modal ---
     const uploadModal = document.getElementById('upload-modal');
+    const uploadModalCloseBtn = document.getElementById('upload-modal-close');
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('file-input');
 
     let uploadBatchHasError = false;
+
+    function setUploadModalLocked(locked) {
+        uploadModalCloseBtn.disabled = locked;
+        uploadModalCloseBtn.style.opacity = locked ? '0.35' : '';
+        uploadModalCloseBtn.style.pointerEvents = locked ? 'none' : '';
+    }
+
+    function closeUploadModalIfIdle() {
+        if (state.isUploading || state.uploadQueue.length > 0) return;
+        uploadModal.classList.add('hidden');
+    }
+
+    window.addEventListener('beforeunload', (e) => {
+        if (!state.isUploading && state.uploadQueue.length === 0) return;
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+    });
 
     function resetUploadModalProgress() {
         if (state.isUploading) return;
@@ -1461,8 +1492,8 @@
         resetUploadModalProgress();
         uploadModal.classList.remove('hidden');
     });
-    document.getElementById('upload-modal-close').addEventListener('click', () => uploadModal.classList.add('hidden'));
-    document.getElementById('upload-modal-backdrop').addEventListener('click', () => uploadModal.classList.add('hidden'));
+    uploadModalCloseBtn.addEventListener('click', closeUploadModalIfIdle);
+    document.getElementById('upload-modal-backdrop').addEventListener('click', closeUploadModalIfIdle);
 
     document.getElementById('modal-scan-btn').addEventListener('click', async () => {
         const statusEl = document.getElementById('modal-scan-status');
@@ -1503,6 +1534,9 @@
             processUploadQueue();
             return;
         }
+        lastUploadPercent = null;
+        updateUploadTabTitle(null);
+        setUploadModalLocked(false);
         if (!uploadBatchHasError) {
             uploadModal.classList.add('hidden');
             resetUploadModalProgress();
@@ -1513,6 +1547,9 @@
         if (state.isUploading || state.uploadQueue.length === 0) return;
         const file = state.uploadQueue.shift();
         state.isUploading = true;
+        setUploadModalLocked(true);
+        lastUploadPercent = 0;
+        updateUploadTabTitle(0);
 
         const box = document.getElementById('upload-progress-container');
         const fname = document.getElementById('upload-filename');
@@ -1533,6 +1570,8 @@
                 const p = Math.round((e.loaded / e.total) * 100);
                 pct.textContent = p + '%';
                 fill.style.width = p + '%';
+                lastUploadPercent = p;
+                updateUploadTabTitle(p);
                 st.textContent = t('upload.progress', {
                     uploaded: (e.loaded / (1024 * 1024)).toFixed(1),
                     total: (e.total / (1024 * 1024)).toFixed(1)
@@ -1552,6 +1591,11 @@
         xhr.addEventListener('error', () => {
             uploadBatchHasError = true;
             st.textContent = 'Network error';
+            finishUploadItem();
+        });
+        xhr.addEventListener('abort', () => {
+            uploadBatchHasError = true;
+            st.textContent = 'Upload aborted';
             finishUploadItem();
         });
         xhr.open('POST', `/api/upload?name=${encodeURIComponent(file.name)}`);
