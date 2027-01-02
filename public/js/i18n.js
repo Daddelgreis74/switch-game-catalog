@@ -142,7 +142,8 @@ window.CATALOG_I18N = {
             browse: 'or click to browse',
             wrong_file: 'File must be named "prod.keys" or "keys.txt".',
             uploading: 'Saving prod.keys...',
-            success: 'Keys saved! Loading catalog...'
+            success: 'Keys saved! Loading catalog...',
+            admin_required: 'Console keys (prod.keys) have not been configured yet. Please sign in as an Admin, Co-Admin, or Moderator to upload them.'
         },
         footer: {
             disclaimer: 'Self-hosted library manager. Not affiliated with Nintendo Co., Ltd.',
@@ -322,7 +323,8 @@ window.CATALOG_I18N = {
             browse: 'oder klicken zum Auswählen',
             wrong_file: 'Die Datei muss "prod.keys" oder "keys.txt" heißen.',
             uploading: 'Speichere prod.keys...',
-            success: 'Keys gespeichert! Lade Katalog...'
+            success: 'Keys gespeichert! Lade Katalog...',
+            admin_required: 'Konsolen-Keys (prod.keys) wurden noch nicht eingerichtet. Bitte melde dich als Admin, Co-Admin oder Moderator an, um sie hochzuladen.'
         },
         footer: {
             disclaimer: 'Self-hosted Bibliotheks-Manager. Nicht mit Nintendo Co., Ltd. verbunden.',

@@ -205,7 +205,8 @@
         const data = await res.json();
 
         const keysOverlay = document.getElementById('keys-overlay');
-        if (data.keysMissing) {
+        const canManage = Boolean(state.user && ['admin', 'coadmin', 'moderator'].includes(state.user.role));
+        if (data.keysMissing && canManage) {
             keysOverlay.classList.remove('hidden');
         } else {
             keysOverlay.classList.add('hidden');
@@ -248,7 +249,15 @@
             </div>
         `;
 
-        if (!data.items || data.items.length === 0) {
+        if (data.keysMissing && !canManage) {
+            html += `
+                <div class="state-box">
+                    <span class="material-symbols-outlined">key</span>
+                    <h3>${escapeHtml(t('keys.title'))}</h3>
+                    <p>${escapeHtml(t('keys.admin_required'))}</p>
+                </div>
+            `;
+        } else if (!data.items || data.items.length === 0) {
             html += `
                 <div class="state-box">
                     <span class="material-symbols-outlined">sports_esports</span>
@@ -579,9 +588,10 @@
                             <span class="material-symbols-outlined" style="font-size:16px;">download</span>
                             <span>${escapeHtml(t('detail.download'))}</span>
                         </a>
+                        ${(state.user && ['admin', 'coadmin', 'moderator'].includes(state.user.role)) ? `
                         <button type="button" class="btn-pill btn-ghost file-del-btn" data-del-key="${escapeHtml(f.dbKey)}" data-del-name="${escapeHtml(f.fileName)}" style="height:32px;padding:0 10px;">
                             <span class="material-symbols-outlined" style="font-size:16px;color:var(--danger);">delete</span>
-                        </button>
+                        </button>` : ''}
                     </div>
                 </div>
             `;
@@ -649,12 +659,13 @@
                             </dd>
                         </div>
                     </dl>
+                    ${(state.user && ['admin', 'coadmin', 'moderator'].includes(state.user.role)) ? `
                     <div class="facts-actions">
                         <button type="button" class="btn-pill btn-secondary facts-edit-btn" id="btn-edit-taxonomy">
                             <span class="material-symbols-outlined" style="font-size:16px;">tune</span>
                             <span>${escapeHtml(t('detail.edit_taxonomy'))}</span>
                         </button>
-                    </div>
+                    </div>` : ''}
                 </aside>
             </div>
 
@@ -1839,7 +1850,8 @@
             document.getElementById('keys-overlay').classList.add('hidden');
             route();
         } else {
-            keysStatus.textContent = 'Upload failed';
+            const errData = await res.json().catch(() => ({}));
+            keysStatus.textContent = errData.error || 'Upload failed';
         }
     }
 
