@@ -11,7 +11,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const GAMES_DIR = process.env.GAMES_DIR || path.join(__dirname, 'games');
 const KEYS_PATH = process.env.KEYS_PATH || path.join(__dirname, 'config', 'prod.keys');
-const CACHE_DIR = path.join(__dirname, 'public', 'cache');
+const CACHE_DIR = process.env.CACHE_DIR || path.join(__dirname, 'public', 'cache');
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'games_db.json');
 const SQLITE_PATH = process.env.SQLITE_PATH || path.join(path.dirname(DB_PATH), 'catalog.db');
 const PYTHON_PATH = process.env.PYTHON_PATH || (process.platform === 'win32' ? 'python' : 'python3');
@@ -44,8 +44,6 @@ const getCandidateKeysPaths = () => {
         candidates.push(path.join(KEYS_PATH, 'prod.keys'));
         candidates.push(path.join(path.dirname(KEYS_PATH), 'prod.keys'));
     }
-    candidates.push(path.join(CACHE_DIR, 'prod.keys'));
-    candidates.push(path.join(CACHE_DIR, 'keys', 'prod.keys'));
 
     const dbDir = path.dirname(DB_PATH);
     candidates.push(path.join(dbDir, 'prod.keys'));
@@ -68,6 +66,10 @@ const getCandidateKeysPaths = () => {
         }
     } catch (e) {}
 
+    // Legacy fallback (lowest precedence so newly uploaded private keys always win).
+    candidates.push(path.join(CACHE_DIR, 'prod.keys'));
+    candidates.push(path.join(CACHE_DIR, 'keys', 'prod.keys'));
+
     return candidates;
 };
 
@@ -79,7 +81,7 @@ const getKeysPath = () => {
             }
         } catch (e) {}
     }
-    return path.join(CACHE_DIR, 'prod.keys');
+    return KEYS_PATH || path.join(path.dirname(DB_PATH), 'prod.keys');
 };
 
 const hasKeys = () => {
@@ -92,41 +94,65 @@ const hasKeys = () => {
 };
 
 const saveKeysContent = (content) => {
-    let savedAny = false;
-    const saveTargets = [
-        path.join(CACHE_DIR, 'prod.keys'),
-        path.join(path.dirname(DB_PATH), 'prod.keys'),
-        path.join(GAMES_DIR, 'prod.keys'),
-        path.join(__dirname, 'prod.keys'),
-        path.join(os.tmpdir(), 'prod.keys'),
-        '/tmp/prod.keys'
-    ];
-
-    try {
-        if (KEYS_PATH) {
-            const targetDir = fs.existsSync(KEYS_PATH) && fs.statSync(KEYS_PATH).isDirectory()
-                ? KEYS_PATH
-                : path.dirname(KEYS_PATH);
-            if (fs.existsSync(targetDir)) {
-                saveTargets.unshift(path.join(targetDir, 'prod.keys'));
-            }
+    const isExistingNonEmptyFile = (filePath) => {
+        try {
+            return fs.existsSync(filePath) && fs.statSync(filePath).isFile() && fs.statSync(filePath).size > 0;
+        } catch (e) {
+            return false;
         }
-    } catch (e) {}
+    };
 
-    for (const target of saveTargets) {
+    const isExistingDirectory = (filePath) => {
+        try {
+            return fs.existsSync(filePath) && fs.statSync(filePath).isDirectory();
+        } catch (e) {
+            return false;
+        }
+    };
+
+    const writeKeyFile = (target) => {
         try {
             const dir = path.dirname(target);
             if (!fs.existsSync(dir)) {
                 fs.mkdirSync(dir, { recursive: true });
             }
-            fs.writeFileSync(target, content, 'utf8');
+            fs.writeFileSync(target, content, { encoding: 'utf8', mode: 0o600 });
+            if (process.platform !== 'win32') {
+                fs.chmodSync(target, 0o600);
+                if ((fs.statSync(target).mode & 0o777) !== 0o600) {
+                    throw new Error(`Expected mode 0600 on ${target}`);
+                }
+            }
             console.log(`Successfully saved prod.keys to: ${target}`);
-            savedAny = true;
+            return true;
         } catch (err) {
             console.warn(`Could not save keys to ${target}: ${err.message}`);
+            return false;
+        }
+    };
+
+    const seen = new Set();
+    for (const candidate of getCandidateKeysPaths()) {
+        const resolved = path.resolve(candidate);
+        if (seen.has(resolved)) continue;
+        seen.add(resolved);
+
+        // Never write keys into the web-served cache directory.
+        if (isInsideDir(CACHE_DIR, resolved)) continue;
+        // If KEYS_PATH points to a directory, skip it so the next candidate (<KEYS_PATH>/prod.keys) is used.
+        if (isExistingDirectory(resolved)) continue;
+
+        if (writeKeyFile(resolved)) {
+            return path.resolve(getKeysPath()) === resolved;
+        }
+        // If a higher-precedence file already exists on disk (e.g. a read-only mounted prod.keys),
+        // stop before touching any lower-precedence path that would be shadowed on reads and restarts.
+        if (isExistingNonEmptyFile(resolved)) {
+            return false;
         }
     }
-    return savedAny;
+
+    return false;
 };
 
 const resolvePythonCmd = () => {
@@ -242,6 +268,26 @@ const requireAuth = (req, res, next) => {
     next();
 };
 
+const requireAdmin = (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin privileges required.' });
+    next();
+};
+
+const requireStaff = (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
+    if (!['admin', 'coadmin'].includes(req.user.role)) return res.status(403).json({ error: 'Admin or Co-Admin privileges required.' });
+    next();
+};
+
+const requireUploadAccess = (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Authentication required. Please sign in to upload.' });
+    if (!['admin', 'coadmin', 'moderator'].includes(req.user.role)) {
+        return res.status(403).json({ error: 'Admin, Co-Admin, or Moderator privileges required.' });
+    }
+    next();
+};
+
 const escapeHtml = (str) => String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -258,6 +304,20 @@ app.get('/', (req, res) => {
     res.redirect(302, `/${targetLang}`);
 });
 
+// Never serve key files placed inside public/ (e.g. legacy public/cache/prod.keys).
+app.use((req, res, next) => {
+    let decodedPath = req.path;
+    try {
+        decodedPath = decodeURIComponent(req.path);
+    } catch (e) {}
+    if (/(?:^|\/)(?:prod\.keys|keys\.txt|[^/]+\.keys)$/i.test(req.path) ||
+        /(?:^|\/)(?:prod\.keys|keys\.txt|[^/]+\.keys)$/i.test(decodedPath)) {
+        return res.status(404).end();
+    }
+    next();
+});
+
+app.use('/cache', express.static(CACHE_DIR));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/favicon.ico', (req, res) => {
@@ -498,7 +558,7 @@ app.get('/api/taxonomy', (req, res) => {
     res.json(catalogDb.getTaxonomyOptions());
 });
 
-app.put('/api/games/:titleId/taxonomy', (req, res) => {
+app.put('/api/games/:titleId/taxonomy', requireUploadAccess, (req, res) => {
     const { titleId } = req.params;
     const { categories, languages } = req.body || {};
     if (!Array.isArray(categories) || !Array.isArray(languages)) {
@@ -524,27 +584,6 @@ app.put('/api/games/:titleId/taxonomy', (req, res) => {
 
     res.json(updated);
 });
-
-// --- Auth & User Routes ---
-const requireAdmin = (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
-    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin privileges required.' });
-    next();
-};
-
-const requireStaff = (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'Authentication required.' });
-    if (!['admin', 'coadmin'].includes(req.user.role)) return res.status(403).json({ error: 'Admin or Co-Admin privileges required.' });
-    next();
-};
-
-const requireUploadAccess = (req, res, next) => {
-    if (!req.user) return res.status(401).json({ error: 'Authentication required. Please sign in to upload.' });
-    if (!['admin', 'coadmin', 'moderator'].includes(req.user.role)) {
-        return res.status(403).json({ error: 'Admin, Co-Admin, or Moderator privileges required.' });
-    }
-    next();
-};
 
 // --- Admin Settings Routes ---
 app.post('/api/admin/taxonomy', requireStaff, (req, res) => {
@@ -857,7 +896,7 @@ app.get('/api/download/:dbKey', (req, res) => {
     res.download(game.filePath, game.fileName);
 });
 
-app.delete('/api/games/:dbKey', (req, res) => {
+app.delete('/api/games/:dbKey', requireUploadAccess, (req, res) => {
     const { dbKey } = req.params;
     const db = loadDatabase();
     const game = db[dbKey];
@@ -983,7 +1022,7 @@ app.post('/api/upload', requireUploadAccess, (req, res) => {
     });
 });
 
-app.post('/api/upload-keys', fileUpload({ limits: { fileSize: 10 * 1024 * 1024 } }), (req, res) => {
+app.post('/api/upload-keys', requireUploadAccess, fileUpload({ limits: { fileSize: 10 * 1024 * 1024 } }), (req, res) => {
     let keysContent = '';
     if (req.body && req.body.keysContent) {
         keysContent = req.body.keysContent;
